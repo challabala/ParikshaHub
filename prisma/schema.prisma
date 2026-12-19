@@ -28,14 +28,14 @@ model User {
 }
 
 model RefreshToken {
-  id            String    @id @default(uuid())
-  userId        String
-  tokenHash     String    @unique
-  familyId      String
-  expiresAt     DateTime
-  revokedAt     DateTime?
-  replacedById  String?
-  createdAt     DateTime  @default(now())
+  id           String    @id @default(uuid())
+  userId       String
+  tokenHash    String    @unique
+  familyId     String
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -667,4 +667,109 @@ model AuditLog {
   createdAt     DateTime @default(now())
 
   @@index([entityType, entityId, createdAt])
+}
+
+// ============================================================================
+// J. EVENT-DRIVEN OUTBOX, IDEMPOTENCY & DEAD-LETTER DOMAIN
+// ============================================================================
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid())
+  eventId       String       @unique
+  eventType     String
+  eventVersion  Int          @default(1)
+  aggregateType String
+  aggregateId   String
+  correlationId String
+  causationId   String?
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  createdAt     DateTime     @default(now())
+  publishedAt   DateTime?
+  nextAttemptAt DateTime     @default(now())
+  lastError     String?
+
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+  @@index([aggregateType, aggregateId])
+  @@index([eventType])
+}
+
+model ProcessedEvent {
+  id            String   @id @default(uuid())
+  consumerName  String
+  eventId       String
+  correlationId String
+  processedAt   DateTime @default(now())
+  result        Json?
+
+  @@unique([consumerName, eventId])
+  @@index([eventId])
+}
+
+model DeadLetterEvent {
+  id            String    @id @default(uuid())
+  eventId       String
+  eventType     String
+  eventVersion  Int
+  sourceQueue   String
+  correlationId String
+  failureReason String
+  attempts      Int
+  payload       Json
+  failedAt      DateTime  @default(now())
+  replayedAt    DateTime?
+  replayedBy    String?
+
+  @@index([eventId])
+  @@index([sourceQueue, failedAt])
+}
+
+// ============================================================================
+// K. RESUMABLE UPLOADS DOMAIN (Owned by: Exam Service)
+// ============================================================================
+
+enum UploadSessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model ResumableUpload {
+  id             String              @id @default(uuid())
+  examId         String
+  centreId       String
+  fileName       String
+  totalChunks    Int
+  expectedSha256 String
+  status         UploadSessionStatus @default(IN_PROGRESS)
+  createdBy      String
+  createdAt      DateTime            @default(now())
+  completedAt    DateTime?
+
+  chunks UploadChunk[]
+
+  @@index([examId, status])
+  @@index([expectedSha256])
+}
+
+model UploadChunk {
+  id          String   @id @default(uuid())
+  uploadId    String
+  chunkNumber Int
+  sizeBytes   Int
+  checksum    String
+  uploadedAt  DateTime @default(now())
+
+  upload ResumableUpload @relation(fields: [uploadId], references: [id], onDelete: Restrict)
+
+  @@unique([uploadId, chunkNumber])
 }

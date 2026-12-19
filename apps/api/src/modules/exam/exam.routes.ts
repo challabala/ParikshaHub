@@ -158,3 +158,33 @@ examRouter.get(
     }
   },
 );
+
+examRouter.post(
+  '/admin/admit-cards/:id/regenerate',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : 'Priority regeneration';
+      const data = await examService.regenerateAdmitCard(req.user!.id, String(req.params.id), reason);
+      res.json({ success: true, message: 'Admit card regenerated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+examRouter.post(
+  '/exam-verification/verify',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN, ROLES.EVALUATOR, ROLES.DEPARTMENT),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const qrHash = typeof req.body?.qrHash === 'string' ? req.body.qrHash : '';
+      const data = await examService.verifyQrCredential(qrHash);
+      res.json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

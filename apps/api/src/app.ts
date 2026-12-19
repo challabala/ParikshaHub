@@ -11,6 +11,9 @@ import { allocationRouter } from './modules/allocation/allocation.routes.js';
 import { examRouter } from './modules/exam/exam.routes.js';
 import { evaluationRouter } from './modules/evaluation/evaluation.routes.js';
 import { notificationRouter } from './modules/notification/notification.routes.js';
+import { eventsRouter } from './routes/events.routes.js';
+import { paymentRouter } from './modules/payment/payment.routes.js';
+import { scanningRouter } from './modules/scanning/scanning.routes.js';
 
 export function createApp(): express.Express {
   const app = express();
@@ -51,6 +54,9 @@ export function createApp(): express.Express {
   app.use('/api/v1', examRouter);
   app.use('/api/v1', evaluationRouter);
   app.use('/api/v1', notificationRouter);
+  app.use('/api/v1', eventsRouter);
+  app.use('/api/v1', paymentRouter);
+  app.use('/api/v1', scanningRouter);
 
   // 404 handler
   app.use(notFoundHandler);

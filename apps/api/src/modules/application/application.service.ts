@@ -8,6 +8,8 @@ import {
   NotFoundError,
 } from '../../errors/AppError.js';
 import { buildPaginationMeta } from '../../utils/pagination.js';
+import { outboxService } from '../../infrastructure/outbox/outbox.service.js';
+import { createEventEnvelope, EVENT_TYPES } from '../../../../../packages/shared/src/events/index.js';
 
 export const applicationService = {
   async listRecruitments(page: number, limit: number) {
@@ -175,6 +177,21 @@ export const applicationService = {
           changedBy: userId,
         },
       });
+      await outboxService.createInTransaction(
+        tx,
+        createEventEnvelope({
+          eventType: EVENT_TYPES.APPLICATION_SUBMITTED,
+          producer: 'application-service',
+          correlationId: randomUUID(),
+          aggregateType: 'Application',
+          aggregateId: updated.id,
+          payload: {
+            applicationId: updated.id,
+            candidateId: updated.candidateId,
+            examId: updated.examId,
+          },
+        }),
+      );
       return updated;
     });
   },

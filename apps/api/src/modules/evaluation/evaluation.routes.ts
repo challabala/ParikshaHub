@@ -175,3 +175,52 @@ evaluationRouter.post(
     }
   },
 );
+
+evaluationRouter.patch(
+  '/admin/answer-keys/:id',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await evaluationService.updateDraftAnswerKey(
+        String(req.params.id),
+        req.body.questions ?? [],
+      );
+      res.json({ success: true, message: 'Draft answer key updated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+evaluationRouter.post(
+  '/admin/answer-keys/:id/publish',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await evaluationService.publishAnswerKey(String(req.params.id));
+      res.json({ success: true, message: 'Answer key published', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+evaluationRouter.post(
+  '/admin/exams/:examId/re-score',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN, ROLES.EVALUATOR),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await evaluationService.rescoreExam(req.user!.id, String(req.params.examId), {
+        answerKeyId: String(req.body.answerKeyId ?? ''),
+        evaluationVersion: Number(req.body.evaluationVersion ?? 2),
+        reason: String(req.body.reason ?? 'Re-scoring triggered'),
+      });
+      res.json({ success: true, message: 'Re-scoring initiated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);

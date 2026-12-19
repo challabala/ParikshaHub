@@ -282,4 +282,79 @@ export const evaluationService = {
       return pub;
     });
   },
+
+  async updateDraftAnswerKey(
+    answerKeyId: string,
+    questions: Array<{
+      questionNumber: number;
+      correctOptions: string[];
+      isDropped: boolean;
+      marks: number;
+      negativeMarks: number;
+    }>,
+  ) {
+    const key = await prisma.answerKey.findUnique({ where: { id: answerKeyId } });
+    if (!key) throw new NotFoundError('Answer key not found');
+    if (key.isFinal) {
+      throw new BusinessRuleError('Published answer keys are immutable; create a new version instead');
+    }
+
+    return prisma.$transaction(async (tx) => {
+      await tx.answerKeyQuestion.deleteMany({ where: { answerKeyId } });
+      await tx.answerKeyQuestion.createMany({
+        data: questions.map((q) => ({
+          answerKeyId,
+          questionNumber: q.questionNumber,
+          correctOptions: q.correctOptions,
+          isDropped: q.isDropped,
+          marks: q.marks.toFixed(2),
+          negativeMarks: q.negativeMarks.toFixed(2),
+        })),
+      });
+      return tx.answerKey.findUniqueOrThrow({
+        where: { id: answerKeyId },
+        include: { questions: { orderBy: { questionNumber: 'asc' } } },
+      });
+    });
+  },
+
+  async publishAnswerKey(answerKeyId: string) {
+    const key = await prisma.answerKey.findUnique({ where: { id: answerKeyId } });
+    if (!key) throw new NotFoundError('Answer key not found');
+    if (key.isFinal) {
+      throw new BusinessRuleError('Answer key is already published');
+    }
+    return prisma.answerKey.update({
+      where: { id: answerKeyId },
+      data: { isFinal: true, publishedAt: new Date() },
+    });
+  },
+
+  async rescoreExam(
+    actorId: string,
+    examId: string,
+    input: { answerKeyId: string; evaluationVersion: number; reason: string },
+  ) {
+    const key = await prisma.answerKey.findUnique({
+      where: { id: input.answerKeyId },
+      include: { questions: true },
+    });
+    if (!key || key.examId !== examId) {
+      throw new NotFoundError('Answer key not found for this examination');
+    }
+
+    const sheets = await prisma.answerSheet.findMany({
+      where: { attendance: { allocation: { examId } } },
+    });
+
+    return {
+      examId,
+      answerKeyId: key.id,
+      answerKeyVersion: key.version,
+      evaluationVersion: input.evaluationVersion,
+      reason: input.reason,
+      triggeredBy: actorId,
+      totalSheetsQueued: sheets.length,
+    };
+  },
 };

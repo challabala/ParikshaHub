@@ -190,4 +190,97 @@ export const examService = {
     if (!batch) throw new NotFoundError('Scan batch not found');
     return batch;
   },
+
+  async regenerateAdmitCard(adminUserId: string, admitCardId: string, reason: string) {
+    const existing = await prisma.admitCard.findUnique({
+      where: { id: admitCardId },
+      include: { application: true },
+    });
+    if (!existing) throw new NotFoundError('Admit card not found');
+
+    return prisma.$transaction(async (tx) => {
+      await tx.admitCard.update({
+        where: { id: existing.id },
+        data: { status: AdmitCardStatus.SUPERSEDED, isActive: false },
+      });
+
+      const nextVersion = existing.version + 1;
+      const newCardNo = `${existing.admitCardNumber}-V${nextVersion}`;
+      const newCard = await tx.admitCard.create({
+        data: {
+          applicationId: existing.applicationId,
+          admitCardNumber: newCardNo,
+          version: nextVersion,
+          objectKey: `admit-cards/${newCardNo}.pdf`,
+          qrHash: randomUUID(),
+          status: AdmitCardStatus.GENERATED,
+          isActive: true,
+          generatedAt: new Date(),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId: adminUserId,
+          actorRole: 'ADMIN',
+          action: 'REGENERATE_ADMIT_CARD',
+          entityType: 'AdmitCard',
+          entityId: newCard.id,
+          beforeState: { id: existing.id, version: existing.version, status: existing.status },
+          afterState: { id: newCard.id, version: newCard.version, reason },
+        },
+      });
+
+      return newCard;
+    });
+  },
+
+  async verifyQrCredential(qrHash: string) {
+    const card = await prisma.admitCard.findUnique({
+      where: { qrHash },
+      include: {
+        application: {
+          include: {
+            candidate: { select: { id: true, fullName: true, registrationNumber: true } },
+            exam: { select: { id: true, code: true, title: true } },
+          },
+        },
+      },
+    });
+
+    if (!card) {
+      return { outcome: 'INVALID', valid: false };
+    }
+    if (card.status === AdmitCardStatus.SUPERSEDED || !card.isActive) {
+      return { outcome: 'SUPERSEDED', valid: false, version: card.version };
+    }
+
+    const allocation = await prisma.candidateAllocation.findUnique({
+      where: {
+        candidateId_examId: {
+          candidateId: card.application.candidateId,
+          examId: card.application.examId,
+        },
+      },
+      include: {
+        centre: { select: { code: true, name: true } },
+        shift: { select: { shiftCode: true } },
+      },
+    });
+
+    if (!allocation || allocation.status !== AllocationStatus.ALLOCATED) {
+      return { outcome: 'NOT_ALLOCATED', valid: false };
+    }
+
+    return {
+      outcome: 'VALID',
+      valid: true,
+      admitCardNumber: card.admitCardNumber,
+      version: card.version,
+      candidate: card.application.candidate,
+      exam: card.application.exam,
+      centre: allocation.centre,
+      shift: allocation.shift,
+    };
+  },
 };
