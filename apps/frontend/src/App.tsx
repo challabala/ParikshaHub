@@ -23,6 +23,7 @@ import {
   AdminVerification,
   AdminEvents,
 } from './pages/admin/AdminPages';
+import { AdminSimulators } from './pages/admin/AdminSimulators';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -43,6 +44,7 @@ const adminNav: NavItem[] = [
   { label: 'Operations', to: '/admin/operations' },
   { label: 'QR Verification', to: '/admin/verification' },
   { label: 'Events & Queues', to: '/admin/events' },
+  { label: 'Simulators', to: '/admin/simulators' },
 ];
 
 export function App(): React.ReactElement {
@@ -85,6 +87,7 @@ export function App(): React.ReactElement {
                       <Route path="operations" element={<AdminOperations />} />
                       <Route path="verification" element={<AdminVerification />} />
                       <Route path="events" element={<AdminEvents />} />
+                      <Route path="simulators" element={<AdminSimulators />} />
                       <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
                     </Routes>
                   </PortalLayout>
