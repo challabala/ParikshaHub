@@ -1,49 +1,43 @@
 # ParikshaHub
 
-Government recruitment examination management platform for managing the complete examination lifecycle.
+ParikshaHub is a government recruitment examination management platform designed for managing the complete examination lifecycle.
 
-## Overview
+## Project Overview
 
-ParikshaHub is designed to be a reliable, fault-tolerant, event-driven platform for handling candidate registration, examination fee payments, centre allocation, admit card generation, answer sheet scanning, evaluation, and result publication.
+The platform handles the entire examination workflow:
+- Candidate registration and application submission.
+- Examination fee processing.
+- Examination centre and shift allocation.
+- Admit card generation with QR verification.
+- Batch answer sheet scanning and ingestion.
+- Answer evaluation and scoring based on versioned keys.
+- Objection processing and result publication.
+- Multi-channel candidate notifications.
 
-## Architecture
+The project emphasizes a reliable, fault-tolerant, event-driven architecture that ensures data consistency and correctness under concurrency, retries, and service failures.
 
-The project follows a modular service-oriented architecture with asynchronous event-driven communication using Redis and BullMQ.
+## Architecture Overview
 
-### Services
-- **Application Service**: Handles candidate registration and payment.
-- **Allocation Service**: Manages centre and shift allocation.
-- **Exam Service**: Manages admit cards and scanning ingestion.
-- **Evaluation Service**: Handles answer key objections and scoring.
-- **Notification Service**: Manages SMS and WhatsApp notifications.
+ParikshaHub follows a modular service-oriented architecture. Each service owns its data and communicates through documented APIs or asynchronous events.
 
-## Tech Stack
+### Core Services
+1.  **Application Service**: Candidate registration, application, and payment.
+2.  **Allocation Service**: Centre, shift, and seat management.
+3.  **Exam Service**: Admit card generation and scanning.
+4.  **Evaluation Service**: Scoring, normalisation, and results.
+5.  **Notification Service**: SMS and WhatsApp notifications.
+
+Communication relies on Redis/BullMQ with the Transactional Outbox Pattern to ensure idempotency and effectively-once business outcomes.
+
+## Technology Stack
+
 - **Frontend**: React, Vite, TypeScript, Tailwind CSS
-- **Backend**: Node.js, Express, TypeScript, Zod
+- **Backend**: Node.js, Express.js, TypeScript, Zod
 - **Database**: PostgreSQL, Prisma ORM
 - **Queue/Cache**: Redis, BullMQ
-- **Object Storage**: MinIO
+- **Object Storage**: MinIO (S3-compatible)
 - **Testing**: Vitest, Supertest, k6
+- **Infrastructure**: Docker, Docker Compose
 
-## Getting Started
-
-### Prerequisites
-- Node.js (v18+)
-- Docker and Docker Compose
-- PostgreSQL (if running locally without Docker)
-- Redis (if running locally without Docker)
-
-### Setup
-1. Clone the repository
-2. Install dependencies: `npm install`
-3. Copy `.env.example` to `.env` and configure
-4. Start infrastructure: `docker-compose up -d`
-5. Run migrations: `npx prisma migrate dev`
-
-## Development Guidelines
-
-Please refer to [AGENTS.md](./AGENTS.md) for detailed engineering guidelines, coding standards, and architectural principles.
-
-## License
-
-MIT
+---
+For more information, please see the `docs/` directory.
