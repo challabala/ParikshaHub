@@ -18,6 +18,7 @@ describe('Health Check', () => {
     vi.stubEnv('MINIO_SECRET_KEY', 'test');
     vi.stubEnv('MINIO_BUCKET', 'test');
     vi.stubEnv('JWT_SECRET', 'test-secret-key-minimum-32-characters-long');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'test-jwt-access-secret-at-least-32-chars');
 
     app = createApp();
   });

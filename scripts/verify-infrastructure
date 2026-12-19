@@ -1,0 +1,102 @@
+#!/usr/bin/env sh
+set -eu
+
+FAILURES=0
+
+pass() {
+  printf "  [PASS] %s\n" "$1"
+}
+
+fail() {
+  printf "  [FAIL] %s\n" "$1"
+  FAILURES=$((FAILURES + 1))
+}
+
+echo "=== ParikshaHub Infrastructure Verification ==="
+
+# 1. Docker daemon availability
+if docker info >/dev/null 2>&1; then
+  pass "Docker daemon is running"
+else
+  fail "Docker daemon is not running"
+  exit 1
+fi
+
+# 2. Required containers running
+for container in parikshahub-postgres parikshahub-redis parikshahub-minio parikshahub-api parikshahub-frontend; do
+  if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null || echo false)" = "true" ]; then
+    pass "Container $container is running"
+  else
+    fail "Container $container is not running"
+  fi
+done
+
+# 3. PostgreSQL health
+if docker exec parikshahub-postgres pg_isready -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-parikshahub}" >/dev/null 2>&1; then
+  pass "PostgreSQL is healthy (pg_isready)"
+else
+  fail "PostgreSQL health check failed"
+fi
+
+# 4. Redis PING
+if [ "$(docker exec parikshahub-redis redis-cli ping 2>/dev/null || true)" = "PONG" ]; then
+  pass "Redis responded with PONG"
+else
+  fail "Redis PING failed"
+fi
+
+# 5. MinIO health endpoint
+if docker exec parikshahub-minio curl -sf http://localhost:9000/minio/health/live >/dev/null 2>&1; then
+  pass "MinIO live health endpoint responded"
+else
+  fail "MinIO live health endpoint failed"
+fi
+
+# 6. MinIO bucket exists
+if docker run --rm --network parikshahub-network \
+  -e MC_HOST_local="http://${MINIO_ROOT_USER:-change_me}:${MINIO_ROOT_PASSWORD:-change_me}@minio:9000" \
+  minio/mc:RELEASE.2024-11-21T17-21-54Z ls "local/${MINIO_BUCKET:-parikshahub}" >/dev/null 2>&1; then
+  pass "MinIO bucket '${MINIO_BUCKET:-parikshahub}' exists"
+else
+  fail "MinIO bucket '${MINIO_BUCKET:-parikshahub}' not found"
+fi
+
+# 7. API health endpoint returns HTTP 200
+if docker exec parikshahub-api node -e "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+  pass "API /api/health returned HTTP 200"
+else
+  fail "API /api/health check failed"
+fi
+
+# 8. Frontend HTTP endpoint responds
+if docker exec parikshahub-frontend node -e "fetch('http://localhost:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+  pass "Frontend HTTP endpoint responded"
+else
+  fail "Frontend HTTP endpoint check failed"
+fi
+
+# 9. Container DNS resolution
+for host in postgres redis minio; do
+  if docker exec parikshahub-api getent hosts "$host" >/dev/null 2>&1; then
+    pass "API container resolves '$host' via Docker DNS"
+  else
+    fail "API container failed to resolve '$host'"
+  fi
+done
+
+# 10. Persistent volumes exist
+for vol in parikshahub_postgres_data parikshahub_redis_data parikshahub_minio_data; do
+  if docker volume inspect "$vol" >/dev/null 2>&1; then
+    pass "Named volume '$vol' exists"
+  else
+    fail "Named volume '$vol' is missing"
+  fi
+done
+
+echo "=============================================="
+if [ "$FAILURES" -gt 0 ]; then
+  printf "Verification failed with %d error(s).\n" "$FAILURES"
+  exit 1
+fi
+
+echo "All infrastructure checks passed."

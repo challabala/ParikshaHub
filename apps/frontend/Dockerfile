@@ -1,25 +1,25 @@
-FROM node:22-alpine AS builder
-
+FROM node:22.12.0-alpine AS base
 WORKDIR /app
 
-COPY apps/frontend/package.json ./
-RUN npm ci
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY apps/frontend/package.json apps/frontend/tsconfig.json apps/frontend/tsconfig.node.json ./apps/frontend/
 
-COPY apps/frontend/src ./src
-COPY apps/frontend/index.html ./
-COPY apps/frontend/vite.config.ts ./
-COPY apps/frontend/tailwind.config.js ./
-COPY apps/frontend/postcss.config.js ./
-
-RUN npm run build
-
-FROM node:22-alpine AS production
-
-WORKDIR /app
-
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-
+FROM base AS development
+RUN npm ci --workspace=frontend --include-workspace-root
+COPY apps/frontend/index.html apps/frontend/vite.config.ts apps/frontend/tailwind.config.js apps/frontend/postcss.config.js ./apps/frontend/
+COPY apps/frontend/src ./apps/frontend/src
+RUN chown -R node:node /app
+USER node
 EXPOSE 5173
+CMD ["npm", "run", "dev", "--workspace=frontend", "--", "--host", "0.0.0.0"]
 
-CMD ["vite", "dev", "--host"]
+FROM base AS builder
+RUN npm ci --workspace=frontend --include-workspace-root
+COPY apps/frontend/index.html apps/frontend/vite.config.ts apps/frontend/tailwind.config.js apps/frontend/postcss.config.js ./apps/frontend/
+COPY apps/frontend/src ./apps/frontend/src
+RUN npm run build --workspace=frontend
+
+FROM nginx:1.27.3-alpine AS production
+COPY --from=builder /app/apps/frontend/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

@@ -1,0 +1,670 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================================
+// A. IDENTITY AND CANDIDATE DOMAIN (Owned by: Identity Service)
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles            UserRole[]
+  candidateProfile CandidateProfile?
+  refreshTokens    RefreshToken[]
+
+  @@index([email])
+  @@index([phone])
+}
+
+model RefreshToken {
+  id            String    @id @default(uuid())
+  userId        String
+  tokenHash     String    @unique
+  familyId      String
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  replacedById  String?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+
+  users UserRole[]
+}
+
+model UserRole {
+  id         String   @id @default(uuid())
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, roleId])
+}
+
+model CandidateProfile {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  registrationNumber String   @unique
+  fullName           String
+  dateOfBirth        DateTime
+  gender             String
+  category           String
+  isPwD              Boolean  @default(false)
+  accessibilityNeeds String?
+  address            String
+  city               String
+  state              String
+  pincode            String
+  photoKey           String?
+  signatureKey       String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  applications  Application[]
+  allocations   CandidateAllocation[]
+  objections    AnswerKeyObjection[]
+  results       CandidateResult[]
+  notifications Notification[]
+
+  @@index([registrationNumber])
+}
+
+// ============================================================================
+// B. RECRUITMENT AND APPLICATION DOMAIN (Owned by: Application Service)
+// ============================================================================
+
+enum RecruitmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum ExamStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  COMPLETED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  PAYMENT_PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+}
+
+model Recruitment {
+  id                 String            @id @default(uuid())
+  code               String            @unique
+  title              String
+  description        String?
+  notificationNumber String
+  startDate          DateTime
+  endDate            DateTime
+  status             RecruitmentStatus @default(DRAFT)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  exams Exam[]
+}
+
+model Exam {
+  id                        String     @id @default(uuid())
+  recruitmentId             String
+  code                      String     @unique
+  title                     String
+  examDate                  DateTime
+  applicationFee            Decimal    @db.Decimal(10, 2)
+  allowMultipleApplications Boolean    @default(false)
+  status                    ExamStatus @default(DRAFT)
+  createdAt                 DateTime   @default(now())
+  updatedAt                 DateTime   @updatedAt
+
+  recruitment        Recruitment           @relation(fields: [recruitmentId], references: [id], onDelete: Restrict)
+  applications       Application[]
+  shifts             ExamShift[]
+  allocations        CandidateAllocation[]
+  scanBatches        ScanBatch[]
+  answerKeys         AnswerKey[]
+  candidateResults   CandidateResult[]
+  resultPublications ResultPublication[]
+
+  @@index([recruitmentId])
+}
+
+model Application {
+  id                   String            @id @default(uuid())
+  applicationNumber    String            @unique
+  candidateId          String
+  examId               String
+  status               ApplicationStatus @default(DRAFT)
+  preferredDistrict1Id String?
+  preferredDistrict2Id String?
+  submittedAt          DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  candidate     CandidateProfile           @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  exam          Exam                       @relation(fields: [examId], references: [id], onDelete: Restrict)
+  documents     ApplicationDocument[]
+  statusHistory ApplicationStatusHistory[]
+  payments      Payment[]
+  admitCards    AdmitCard[]
+
+  @@unique([candidateId, examId])
+  @@index([candidateId, examId])
+  @@index([status])
+}
+
+model ApplicationDocument {
+  id            String   @id @default(uuid())
+  applicationId String
+  documentType  String
+  objectKey     String
+  mimeType      String
+  sizeBytes     Int
+  uploadedAt    DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid())
+  applicationId String
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  reason        String?
+  changedBy     String?
+  changedAt     DateTime           @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, changedAt])
+}
+
+// ============================================================================
+// C. PAYMENT DOMAIN (Owned by: Payment Service)
+// ============================================================================
+
+enum PaymentStatus {
+  PENDING
+  SUCCESSFUL
+  FAILED
+  REFUNDED
+}
+
+model Payment {
+  id                   String        @id @default(uuid())
+  applicationId        String
+  idempotencyKey       String        @unique
+  gatewayOrderId       String?       @unique
+  gatewayTransactionId String?       @unique
+  amount               Decimal       @db.Decimal(10, 2)
+  currency             String        @default("INR")
+  status               PaymentStatus @default(PENDING)
+  paidAt               DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  application Application    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  events      PaymentEvent[]
+
+  @@index([applicationId, status])
+  @@index([gatewayTransactionId])
+}
+
+model PaymentEvent {
+  id             String   @id @default(uuid())
+  paymentId      String
+  eventType      String
+  gatewayEventId String?  @unique
+  payload        Json
+  receivedAt     DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId])
+}
+
+// ============================================================================
+// D. CENTRE AND ALLOCATION DOMAIN (Owned by: Allocation Service)
+// ============================================================================
+
+enum AllocationStatus {
+  ALLOCATED
+  REALLOCATED
+  CANCELLED
+}
+
+model State {
+  id   String @id @default(uuid())
+  code String @unique
+  name String @unique
+
+  districts District[]
+}
+
+model District {
+  id      String @id @default(uuid())
+  stateId String
+  code    String @unique
+  name    String
+
+  state   State               @relation(fields: [stateId], references: [id], onDelete: Restrict)
+  centres ExaminationCentre[]
+
+  @@unique([stateId, name])
+}
+
+model ExaminationCentre {
+  id           String   @id @default(uuid())
+  districtId   String
+  code         String   @unique
+  name         String
+  address      String
+  isAccessible Boolean  @default(true)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  district    District              @relation(fields: [districtId], references: [id], onDelete: Restrict)
+  rooms       ExaminationRoom[]
+  allocations CandidateAllocation[]
+  scanBatches ScanBatch[]
+
+  @@index([districtId])
+}
+
+model ExaminationRoom {
+  id           String  @id @default(uuid())
+  centreId     String
+  roomNumber   String
+  floor        String?
+  capacity     Int
+  isAccessible Boolean @default(false)
+
+  centre      ExaminationCentre     @relation(fields: [centreId], references: [id], onDelete: Restrict)
+  seats       Seat[]
+  allocations CandidateAllocation[]
+
+  @@unique([centreId, roomNumber])
+}
+
+model ExamShift {
+  id        String   @id @default(uuid())
+  examId    String
+  shiftCode String
+  startTime DateTime
+  endTime   DateTime
+  createdAt DateTime @default(now())
+
+  exam        Exam                  @relation(fields: [examId], references: [id], onDelete: Restrict)
+  allocations CandidateAllocation[]
+
+  @@unique([examId, shiftCode])
+  @@index([examId])
+}
+
+model Seat {
+  id           String  @id @default(uuid())
+  roomId       String
+  seatNumber   String
+  isAccessible Boolean @default(false)
+
+  room        ExaminationRoom       @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  allocations CandidateAllocation[]
+
+  @@unique([roomId, seatNumber])
+}
+
+model CandidateAllocation {
+  id          String           @id @default(uuid())
+  candidateId String
+  examId      String
+  shiftId     String
+  centreId    String
+  roomId      String
+  seatId      String
+  status      AllocationStatus @default(ALLOCATED)
+  allocatedAt DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  candidate  CandidateProfile  @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  exam       Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  shift      ExamShift         @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  centre     ExaminationCentre @relation(fields: [centreId], references: [id], onDelete: Restrict)
+  room       ExaminationRoom   @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  seat       Seat              @relation(fields: [seatId], references: [id], onDelete: Restrict)
+  attendance Attendance?
+
+  @@unique([candidateId, examId])
+  @@unique([shiftId, seatId])
+  @@index([candidateId, examId])
+  @@index([shiftId])
+  @@index([centreId])
+}
+
+// ============================================================================
+// E. ADMIT CARD DOMAIN (Owned by: Exam Service)
+// ============================================================================
+
+enum AdmitCardStatus {
+  PENDING
+  GENERATED
+  FAILED
+  SUPERSEDED
+}
+
+model AdmitCard {
+  id              String          @id @default(uuid())
+  applicationId   String
+  admitCardNumber String          @unique
+  version         Int             @default(1)
+  objectKey       String?
+  qrHash          String          @unique
+  status          AdmitCardStatus @default(PENDING)
+  isActive        Boolean         @default(true)
+  generatedAt     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, version])
+  @@index([admitCardNumber])
+}
+
+// ============================================================================
+// F. EXAMINATION AND SCANNING DOMAIN (Owned by: Exam Service)
+// ============================================================================
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Attendance {
+  id           String           @id @default(uuid())
+  allocationId String           @unique
+  status       AttendanceStatus
+  markedAt     DateTime         @default(now())
+  markedBy     String?
+
+  allocation  CandidateAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  answerSheet AnswerSheet?
+}
+
+model AnswerSheet {
+  id              String           @id @default(uuid())
+  attendanceId    String           @unique
+  sheetNumber     String           @unique
+  omrSerialNumber String           @unique
+  objectKey       String?
+  status          ProcessingStatus @default(PENDING)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  attendance  Attendance   @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+  scanRecords ScanRecord[]
+  evaluations Evaluation[]
+
+  @@index([sheetNumber])
+}
+
+model ScanBatch {
+  id              String           @id @default(uuid())
+  batchCode       String           @unique
+  examId          String
+  centreId        String
+  status          ProcessingStatus @default(PENDING)
+  totalSheets     Int              @default(0)
+  processedSheets Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  exam    Exam              @relation(fields: [examId], references: [id], onDelete: Restrict)
+  centre  ExaminationCentre @relation(fields: [centreId], references: [id], onDelete: Restrict)
+  records ScanRecord[]
+
+  @@index([status])
+}
+
+model ScanRecord {
+  id             String           @id @default(uuid())
+  batchId        String
+  answerSheetId  String?
+  idempotencyKey String           @unique
+  objectKey      String
+  status         ProcessingStatus @default(PENDING)
+  errorMessage   String?
+  processedAt    DateTime?
+  createdAt      DateTime         @default(now())
+
+  batch       ScanBatch    @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  answerSheet AnswerSheet? @relation(fields: [answerSheetId], references: [id], onDelete: Restrict)
+
+  @@index([batchId])
+}
+
+// ============================================================================
+// G. EVALUATION AND RESULTS DOMAIN (Owned by: Evaluation Service)
+// ============================================================================
+
+enum ObjectionStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+enum ResultStatus {
+  PROVISIONAL
+  PUBLISHED
+  REVISED
+}
+
+model AnswerKey {
+  id          String    @id @default(uuid())
+  examId      String
+  version     Int
+  isFinal     Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  exam        Exam                 @relation(fields: [examId], references: [id], onDelete: Restrict)
+  questions   AnswerKeyQuestion[]
+  objections  AnswerKeyObjection[]
+  evaluations Evaluation[]
+
+  @@unique([examId, version])
+}
+
+model AnswerKeyQuestion {
+  id             String   @id @default(uuid())
+  answerKeyId    String
+  questionNumber Int
+  correctOptions String[]
+  isDropped      Boolean  @default(false)
+  marks          Decimal  @default(1.00) @db.Decimal(5, 2)
+  negativeMarks  Decimal  @default(0.25) @db.Decimal(5, 2)
+
+  answerKey AnswerKey @relation(fields: [answerKeyId], references: [id], onDelete: Restrict)
+
+  @@unique([answerKeyId, questionNumber])
+}
+
+model AnswerKeyObjection {
+  id               String          @id @default(uuid())
+  answerKeyId      String
+  candidateId      String
+  questionNumber   Int
+  reason           String
+  supportingDocKey String?
+  status           ObjectionStatus @default(SUBMITTED)
+  resolutionNote   String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  answerKey AnswerKey        @relation(fields: [answerKeyId], references: [id], onDelete: Restrict)
+  candidate CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+
+  @@index([answerKeyId, status])
+}
+
+model Evaluation {
+  id                String   @id @default(uuid())
+  answerSheetId     String
+  answerKeyId       String
+  evaluationVersion Int      @default(1)
+  rawScore          Decimal  @db.Decimal(8, 2)
+  correctCount      Int
+  wrongCount        Int
+  blankCount        Int
+  droppedCount      Int
+  breakdown         Json
+  evaluatedAt       DateTime @default(now())
+
+  answerSheet     AnswerSheet      @relation(fields: [answerSheetId], references: [id], onDelete: Restrict)
+  answerKey       AnswerKey        @relation(fields: [answerKeyId], references: [id], onDelete: Restrict)
+  candidateResult CandidateResult?
+
+  @@unique([answerSheetId, evaluationVersion])
+  @@index([answerSheetId])
+}
+
+model CandidateResult {
+  id              String       @id @default(uuid())
+  candidateId     String
+  examId          String
+  evaluationId    String       @unique
+  normalizedScore Decimal?     @db.Decimal(8, 2)
+  rank            Int?
+  status          ResultStatus @default(PROVISIONAL)
+  revisionNumber  Int          @default(1)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  candidate  CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  exam       Exam             @relation(fields: [examId], references: [id], onDelete: Restrict)
+  evaluation Evaluation       @relation(fields: [evaluationId], references: [id], onDelete: Restrict)
+
+  @@index([candidateId, examId])
+}
+
+model ResultPublication {
+  id             String   @id @default(uuid())
+  examId         String
+  revisionNumber Int      @default(1)
+  publishedBy    String
+  publishedAt    DateTime @default(now())
+  reason         String?
+  isActive       Boolean  @default(true)
+
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Restrict)
+
+  @@unique([examId, revisionNumber])
+}
+
+// ============================================================================
+// H. NOTIFICATION DOMAIN (Owned by: Notification Service)
+// ============================================================================
+
+enum NotificationChannel {
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  DELIVERED
+  FAILED
+  RETRYING
+}
+
+model Notification {
+  id             String              @id @default(uuid())
+  candidateId    String?
+  channel        NotificationChannel
+  recipient      String
+  templateCode   String
+  idempotencyKey String              @unique
+  status         NotificationStatus  @default(PENDING)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  candidate CandidateProfile?     @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  attempts  NotificationAttempt[]
+
+  @@index([status, createdAt])
+}
+
+model NotificationAttempt {
+  id                String   @id @default(uuid())
+  notificationId    String
+  attemptNumber     Int
+  providerMessageId String?
+  status            String
+  failureReason     String?
+  attemptedAt       DateTime @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Restrict)
+
+  @@index([notificationId])
+}
+
+// ============================================================================
+// I. AUDIT DOMAIN (Owned by: Audit Service)
+// ============================================================================
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorId       String?
+  actorRole     String?
+  action        String
+  entityType    String
+  entityId      String
+  correlationId String?
+  beforeState   Json?
+  afterState    Json?
+  createdAt     DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+}

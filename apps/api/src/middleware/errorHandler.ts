@@ -1,77 +1,56 @@
-import { Request, Response, NextFunction } from 'express';
-import { ZodError } from 'zod';
-
-export class AppError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    public readonly message: string,
-    public readonly isOperational = true,
-    public readonly details?: unknown
-  ) {
-    super(message);
-    Object.setPrototypeOf(this, AppError.prototype);
-  }
-
-  static badRequest(message: string, details?: unknown) {
-    return new AppError(400, message, true, details);
-  }
-
-  static unauthorized(message = 'Unauthorized') {
-    return new AppError(401, message);
-  }
-
-  static forbidden(message = 'Forbidden') {
-    return new AppError(403, message);
-  }
-
-  static notFound(message = 'Resource not found') {
-    return new AppError(404, message);
-  }
-
-  static internal(message = 'Internal server error', details?: unknown) {
-    return new AppError(500, message, false, details);
-  }
-}
-
-export function errorHandler(
-  err: Error,
-  _req: Request,
-  res: Response,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _next: NextFunction
-): void {
-  if (err instanceof ZodError) {
-    res.status(400).json({
-      status: 'error',
-      message: 'Validation failed',
-      errors: err.errors.map((e) => ({
-        path: e.path.join('.'),
-        message: e.message,
-      })),
-    });
-    return;
-  }
-
-  if (err instanceof AppError) {
-    res.status(err.statusCode).json({
-      status: 'error',
-      message: err.message,
-      ...(err.details ? { details: err.details } : {}),
-    });
-    return;
-  }
-
-  console.error('❌ Unhandled error:', err);
-
-  res.status(500).json({
-    status: 'error',
-    message: 'Internal server error',
-  });
-}
+import type { Request, Response, NextFunction } from 'express';
+import { AppError } from '../errors/AppError.js';
 
 export function notFoundHandler(_req: Request, res: Response): void {
   res.status(404).json({
-    status: 'error',
-    message: 'Route not found',
+    success: false,
+    code: 'NOT_FOUND',
+    message: 'Endpoint not found',
+  });
+}
+
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
+  const correlationId = req.headers['x-correlation-id'] || req.headers['x-request-id'];
+
+  if (err instanceof AppError) {
+    res.status(err.statusCode).json({
+      success: false,
+      code: err.code,
+      message: err.message,
+      ...(err.details ? { errors: err.details } : {}),
+      ...(correlationId ? { correlationId } : {}),
+    });
+    return;
+  }
+
+  // Handle Prisma known errors safely without leaking internals
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    const prismaCode = (err as { code?: string }).code;
+    if (prismaCode === 'P2002') {
+      res.status(409).json({
+        success: false,
+        code: 'CONFLICT',
+        message: 'A record with this unique value already exists',
+        ...(correlationId ? { correlationId } : {}),
+      });
+      return;
+    }
+    if (prismaCode === 'P2025') {
+      res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Referenced record not found',
+        ...(correlationId ? { correlationId } : {}),
+      });
+      return;
+    }
+  }
+
+  console.error('Unhandled error:', err);
+  res.status(500).json({
+    success: false,
+    code: 'INTERNAL_SERVER_ERROR',
+    message: 'An unexpected error occurred',
+    ...(correlationId ? { correlationId } : {}),
   });
 }

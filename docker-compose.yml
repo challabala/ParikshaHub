@@ -1,62 +1,106 @@
-version: '3.8'
-
 services:
   postgres:
-    image: postgres:15
-    container_name: postgres
+    image: postgres:16-alpine
+    container_name: parikshahub-postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: mydatabase
+      POSTGRES_DB: ${POSTGRES_DB:-parikshahub}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - parikshahub_postgres_data:/var/lib/postgresql/data
     networks:
-      - projectnet
+      - parikshahub-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d mydatabase"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-parikshahub}"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
   redis:
-    image: redis:7
-    container_name: redis
+    image: redis:7-alpine
+    container_name: parikshahub-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - redis_data:/data
+      - parikshahub_redis_data:/data
     networks:
-      - projectnet
+      - parikshahub-network
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 5s
 
   minio:
-    image: minio/minio:latest
-    container_name: minio
-    command: server /data
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    container_name: parikshahub-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    volumes:
-      - minio_data:/data
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-change_me}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me}
     ports:
-      - '9000:9000'
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - parikshahub_minio_data:/data
     networks:
-      - projectnet
+      - parikshahub-network
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
       interval: 5s
       timeout: 5s
       retries: 5
+      start_period: 10s
 
-  application-service:
-    build: .
-    container_name: application-service
+  minio-init:
+    image: minio/mc:RELEASE.2024-11-21T17-21-54Z
+    container_name: parikshahub-minio-init
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://postgres:password@postgres:5432/mydatabase
-      - REDIS_URL=redis://redis:6379
-      - MINIO_ENDPOINT=http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-change_me}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change_me}
+      MINIO_BUCKET: ${MINIO_BUCKET:-parikshahub}
+    networks:
+      - parikshahub-network
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" >/dev/null 2>&1 &&
+      mc mb --ignore-existing \"local/$$MINIO_BUCKET\" &&
+      echo \"MinIO bucket $$MINIO_BUCKET is ready.\"
+      "
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: development
+    container_name: parikshahub-api
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-4000}:4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-change_me}@postgres:5432/${POSTGRES_DB:-parikshahub}
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-change_me}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-change_me}
+      MINIO_BUCKET: ${MINIO_BUCKET:-parikshahub}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-jwt-secret-key-at-least-32-chars}
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,18 +108,52 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     networks:
-      - projectnet
+      - parikshahub-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      target: development
+    container_name: parikshahub-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:4000}
+    volumes:
+      - ./apps/frontend/src:/app/apps/frontend/src
+      - ./apps/frontend/index.html:/app/apps/frontend/index.html
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - parikshahub-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
 networks:
-  projectnet:
+  parikshahub-network:
+    name: parikshahub-network
+    driver: bridge
 
 volumes:
-  postgres_data:
-  redis_data:
-  minio_data:
+  parikshahub_postgres_data:
+    name: parikshahub_postgres_data
+  parikshahub_redis_data:
+    name: parikshahub_redis_data
+  parikshahub_minio_data:
+    name: parikshahub_minio_data

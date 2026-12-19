@@ -41,6 +41,34 @@ Communication relies on Redis/BullMQ with the Transactional Outbox Pattern to en
 - **Testing**: Vitest, Supertest, k6
 - **Infrastructure**: Docker, Docker Compose
 
+## Local Development (Docker)
+
+Start the complete application (PostgreSQL, Redis, MinIO, API, and Frontend):
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
+
+Useful commands:
+
+- `docker compose ps` — check service status
+- `docker compose logs -f` — follow logs
+- `docker compose down` — stop containers (preserves data)
+- `sh scripts/verify-infrastructure` — verify all services, health checks, DNS, and volumes
+
+See [docs/infrastructure.md](docs/infrastructure.md) for full infrastructure details.
+
+## Database (PostgreSQL + Prisma)
+
+- `npm run db:generate` — generate Prisma Client
+- `npm run db:migrate:dev` — create and apply migrations locally
+- `npm run db:deploy` — apply committed migrations
+- `npm run db:seed` — seed idempotent demo data
+- `npm run db:studio` — open Prisma Studio
+
+See [docs/database-architecture.md](docs/database-architecture.md), [docs/database-schema.md](docs/database-schema.md), and [docs/database-seeding.md](docs/database-seeding.md) for details.
+
 ---
 
 For more information, please see the `docs/` directory.
