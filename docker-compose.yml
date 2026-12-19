@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: mydatabase
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - projectnet
+
+  redis:
+    image: redis:7
+    container_name: redis
+    volumes:
+      - redis_data:/data
+    networks:
+      - projectnet
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    ports:
+      - '9000:9000'
+    networks:
+      - projectnet
+
+  application-service:
+    build: .
+    container_name: application-service
+    environment:
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/mydatabase
+      - REDIS_URL=redis://redis:6379
+      - MINIO_ENDPOINT=http://minio:9000
+    depends_on:
+      - postgres
+      - redis
+      - minio
+    networks:
+      - projectnet
+
+  # Add additional services from AGENTS.md here (e.g., worker-service, api-gateway, etc.)
+  # placeholder-service:
+  #   image: placeholder-image
+  #   container_name: placeholder-service
+  #   networks:
+  #     - projectnet
+
+networks:
+  projectnet:
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

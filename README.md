@@ -5,6 +5,7 @@ ParikshaHub is a government recruitment examination management platform designed
 ## Project Overview
 
 The platform handles the entire examination workflow:
+
 - Candidate registration and application submission.
 - Examination fee processing.
 - Examination centre and shift allocation.
@@ -21,6 +22,7 @@ The project emphasizes a reliable, fault-tolerant, event-driven architecture tha
 ParikshaHub follows a modular service-oriented architecture. Each service owns its data and communicates through documented APIs or asynchronous events.
 
 ### Core Services
+
 1.  **Application Service**: Candidate registration, application, and payment.
 2.  **Allocation Service**: Centre, shift, and seat management.
 3.  **Exam Service**: Admit card generation and scanning.
@@ -40,4 +42,5 @@ Communication relies on Redis/BullMQ with the Transactional Outbox Pattern to en
 - **Infrastructure**: Docker, Docker Compose
 
 ---
+
 For more information, please see the `docs/` directory.

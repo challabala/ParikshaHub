@@ -1,7 +1,9 @@
 # Events Documentation
 
 ## Event Contracts
+
 Events follow the structure:
+
 - eventId (UUID)
 - eventType (string)
 - eventVersion (number)

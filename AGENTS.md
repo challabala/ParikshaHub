@@ -26,30 +26,36 @@ This is an engineering assessment. Correctness, architecture, testing and reliab
 ## 2. Technology Stack
 
 ### Frontend
+
 - React
 - Vite
 - TypeScript
 - Tailwind CSS
 
 ### Backend
+
 - Node.js
 - Express.js
 - TypeScript
 - Zod
 
 ### Database
+
 - PostgreSQL
 - Prisma ORM
 - Prisma Migrations
 
 ### Queue and Cache
+
 - Redis
 - BullMQ
 
 ### Object Storage
+
 - MinIO (S3-compatible)
 
 ### Testing
+
 - Vitest
 - Supertest
 - Integration tests
@@ -57,6 +63,7 @@ This is an engineering assessment. Correctness, architecture, testing and reliab
 - k6 load testing
 
 ### Infrastructure
+
 - Docker
 - Docker Compose
 
@@ -137,13 +144,13 @@ Every event must contain:
 Example event:
 
 {
-  "eventId": "uuid",
-  "eventType": "PaymentConfirmed",
-  "eventVersion": 1,
-  "timestamp": "ISO-8601",
-  "correlationId": "uuid",
-  "aggregateId": "application-id",
-  "payload": {}
+"eventId": "uuid",
+"eventType": "PaymentConfirmed",
+"eventVersion": 1,
+"timestamp": "ISO-8601",
+"correlationId": "uuid",
+"aggregateId": "application-id",
+"payload": {}
 }
 
 Consumers must support:
@@ -184,6 +191,7 @@ Use separate queues or priority classes where appropriate.
 These rules are mandatory.
 
 ## Payments
+
 - An applicant must never be charged twice.
 - Duplicate payment callbacks must not create duplicate transactions.
 - Delayed callbacks must be handled safely.
@@ -191,6 +199,7 @@ These rules are mandatory.
 - Payment operations must be auditable.
 
 ## Centre Allocation
+
 - No centre and shift may exceed its capacity.
 - Every candidate must have exactly one active allocation.
 - Accessibility requirements must be satisfied.
@@ -199,6 +208,7 @@ These rules are mandatory.
 - Allocation must be concurrency-safe.
 
 ## Admit Cards
+
 - Every eligible candidate receives one valid admit card.
 - Bulk generation must be resumable.
 - Worker crashes must not produce missing or duplicate cards.
@@ -207,6 +217,7 @@ These rules are mandatory.
 - QR verification must check the current card version and validity.
 
 ## Answer Sheet Processing
+
 - Every uploaded sheet must be traceable.
 - Duplicate batches must not create duplicate sheets.
 - Partial uploads must support safe resumption.
@@ -215,6 +226,7 @@ These rules are mandatory.
 - Attendance must be validated before scoring.
 
 ## Evaluation
+
 - Correct answer: +1.
 - Wrong answer: -0.25.
 - Blank answer: 0.
@@ -225,6 +237,7 @@ These rules are mandatory.
 - Every score must retain its calculation history.
 
 ## Result Publication
+
 - Results must never be published before the configured publication time.
 - All required sheets must be scored against the final key before publication.
 - Results must be served from a reliable read model.
@@ -233,6 +246,7 @@ These rules are mandatory.
 - Previous result revisions must remain auditable.
 
 ## Notifications
+
 - No candidate should receive duplicate notifications on the same channel.
 - Failed notifications must be retried.
 - Delivery failures must be detected.
@@ -240,6 +254,7 @@ These rules are mandatory.
 - Notification status must be auditable.
 
 ## Security
+
 - Never expose another candidate's personal details.
 - Protect photographs and answer sheets.
 - Enforce role-based access control.
@@ -251,6 +266,7 @@ These rules are mandatory.
 # 5. Coding Standards
 
 ## TypeScript
+
 - Enable strict mode.
 - Avoid unnecessary use of any.
 - Define interfaces and types for important entities.
@@ -258,6 +274,7 @@ These rules are mandatory.
 - Keep shared types in appropriate packages.
 
 ## Backend
+
 - Follow controller, service and repository separation where useful.
 - Keep business logic outside route handlers.
 - Validate requests using Zod.
@@ -268,6 +285,7 @@ These rules are mandatory.
 - Use structured logging.
 
 ## Frontend
+
 - Use reusable components.
 - Keep API communication separate from UI components.
 - Implement loading states.
@@ -278,6 +296,7 @@ These rules are mandatory.
 - Avoid unnecessary complexity.
 
 ## Database
+
 - Use meaningful table and column names.
 - Add unique constraints for idempotency.
 - Add indexes for frequently queried fields.
@@ -286,6 +305,7 @@ These rules are mandatory.
 - Preserve historical records where auditability is required.
 
 ## General
+
 - Write readable, maintainable code.
 - Avoid duplicated business logic.
 - Avoid unnecessary abstractions.
@@ -302,38 +322,38 @@ Follow this structure unless an existing, justified structure is already present
 
 parikshahub/
 ├── apps/
-│   └── frontend/
+│ └── frontend/
 ├── services/
-│   ├── application-service/
-│   ├── allocation-service/
-│   ├── exam-service/
-│   ├── evaluation-service/
-│   └── notification-service/
+│ ├── application-service/
+│ ├── allocation-service/
+│ ├── exam-service/
+│ ├── evaluation-service/
+│ └── notification-service/
 ├── workers/
-│   ├── allocation-worker/
-│   ├── admit-card-worker/
-│   ├── scanning-worker/
-│   ├── scoring-worker/
-│   └── notification-worker/
+│ ├── allocation-worker/
+│ ├── admit-card-worker/
+│ ├── scanning-worker/
+│ ├── scoring-worker/
+│ └── notification-worker/
 ├── simulators/
-│   ├── payment-gateway/
-│   ├── scanning-hub/
-│   ├── sms-vendor/
-│   ├── whatsapp-vendor/
-│   └── department-endpoint/
+│ ├── payment-gateway/
+│ ├── scanning-hub/
+│ ├── sms-vendor/
+│ ├── whatsapp-vendor/
+│ └── department-endpoint/
 ├── packages/
-│   └── shared/
+│ └── shared/
 ├── prisma/
 ├── tests/
-│   ├── unit/
-│   ├── integration/
-│   ├── scenarios/
-│   └── load/
+│ ├── unit/
+│ ├── integration/
+│ ├── scenarios/
+│ └── load/
 ├── docs/
-│   ├── solution.md
-│   ├── openapi.yaml
-│   ├── events.md
-│   └── operations.md
+│ ├── solution.md
+│ ├── openapi.yaml
+│ ├── events.md
+│ └── operations.md
 ├── scripts/
 ├── docker-compose.yml
 ├── AGENTS.md
@@ -362,6 +382,7 @@ Required minimum scenarios:
 10. Duplicate event processing.
 
 Test:
+
 - Normal execution.
 - Invalid input.
 - Duplicate requests.
@@ -382,7 +403,9 @@ Never remove a failing test just to make the test suite pass.
 Maintain the following documents.
 
 ## README.md
+
 Include:
+
 - Project overview.
 - Architecture overview.
 - Technology stack.
@@ -396,7 +419,9 @@ Include:
 - Known limitations.
 
 ## docs/solution.md
+
 Include:
+
 - Derived requirements.
 - Assumptions.
 - Conflicting requirements and resolutions.
@@ -410,10 +435,13 @@ Include:
 - AI usage and verification.
 
 ## docs/openapi.yaml
+
 Document all implemented public APIs.
 
 ## docs/events.md
+
 Document:
+
 - Event names.
 - Event versions.
 - Payload schemas.
@@ -424,7 +452,9 @@ Document:
 - Dead-letter handling.
 
 ## docs/operations.md
+
 Include:
+
 - Local infrastructure.
 - Worker scaling.
 - Monitoring.
@@ -556,6 +586,7 @@ docs: document event contracts
 Push after every completed and tested logical task or phase.
 
 Do not push:
+
 - Broken code.
 - Incomplete intermediate changes.
 - Changes with known failing critical tests.
@@ -627,12 +658,14 @@ Follow these rules:
 Suggested responsibilities:
 
 Antigravity:
+
 - Project coordination.
 - Frontend development.
 - Browser verification.
 - Application integration.
 
 Claude Code:
+
 - Backend architecture.
 - Database.
 - APIs.
@@ -640,6 +673,7 @@ Claude Code:
 - Background workers.
 
 Codex:
+
 - Independent code review.
 - Automated testing.
 - Failure scenario testing.
