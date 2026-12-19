@@ -12,6 +12,11 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - projectnet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mydatabase"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7
@@ -20,6 +25,11 @@ services:
       - redis_data:/data
     networks:
       - projectnet
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   minio:
     image: minio/minio:latest
@@ -34,6 +44,11 @@ services:
       - '9000:9000'
     networks:
       - projectnet
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   application-service:
     build: .
@@ -43,18 +58,19 @@ services:
       - REDIS_URL=redis://redis:6379
       - MINIO_ENDPOINT=http://minio:9000
     depends_on:
-      - postgres
-      - redis
-      - minio
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     networks:
       - projectnet
-
-  # Add additional services from AGENTS.md here (e.g., worker-service, api-gateway, etc.)
-  # placeholder-service:
-  #   image: placeholder-image
-  #   container_name: placeholder-service
-  #   networks:
-  #     - projectnet
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 networks:
   projectnet:
