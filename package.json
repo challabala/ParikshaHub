@@ -1,0 +1,25 @@
+{
+  "name": "parikshahub",
+  "version": "1.0.0",
+  "description": "Government recruitment examination management platform",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "services/*",
+    "workers/*",
+    "simulators/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "vitest": "^2.0.0",
+    "eslint": "^8.0.0"
+  }
+}
