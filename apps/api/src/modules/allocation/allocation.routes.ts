@@ -1,9 +1,10 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { authenticate, authorizeRoles } from '../../middleware/auth.js';
-import { validateQuery } from '../../middleware/validate.js';
+import { validateBody, validateQuery } from '../../middleware/validate.js';
 import { ROLES } from '../../config/rbac.js';
 import { paginationQuerySchema, type PaginationQuery } from '../../utils/pagination.js';
 import { allocationService } from './allocation.service.js';
+import { cancelAllocationSchema, cancelCentreSchema } from './allocation.schema.js';
 
 export const allocationRouter = Router();
 
@@ -114,10 +115,54 @@ allocationRouter.post(
   '/admin/allocations/:id/cancel',
   authenticate,
   authorizeRoles(ROLES.ADMIN),
+  validateBody(cancelAllocationSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const data = await allocationService.cancelAllocation(String(req.params.id));
+      const data = await allocationService.cancelAllocation(
+        String(req.params.id),
+        req.body.reason,
+      );
       res.json({ success: true, message: 'Allocation cancelled', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+allocationRouter.post(
+  '/admin/allocations/:id/reallocate',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await allocationService.reallocateAllocation(
+        String(req.params.id),
+        req.body?.reason,
+      );
+      res.json({ success: true, message: 'Allocation reallocated', data });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+allocationRouter.post(
+  '/admin/centres/:centreId/cancel',
+  authenticate,
+  authorizeRoles(ROLES.ADMIN),
+  validateBody(cancelCentreSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await allocationService.cancelCentre(
+        String(req.params.centreId),
+        req.body.examId,
+        req.body.reason,
+      );
+      res.json({
+        success: true,
+        message: 'Centre cancellation and reallocation complete',
+        data,
+      });
     } catch (err) {
       next(err);
     }
