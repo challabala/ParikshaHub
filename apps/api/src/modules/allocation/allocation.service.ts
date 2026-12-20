@@ -186,14 +186,66 @@ export const allocationService = {
   },
 
   async cancelAllocation(allocationId: string) {
-    const alloc = await prisma.candidateAllocation.findUnique({ where: { id: allocationId } });
+    const alloc = await prisma.candidateAllocation.findUnique({
+      where: { id: allocationId },
+      include: { candidate: true },
+    });
     if (!alloc) throw new NotFoundError('Allocation not found');
     if (alloc.status === AllocationStatus.CANCELLED) {
-      throw new BusinessRuleError('Allocation is already cancelled');
+      return { idempotent: true, allocation: alloc, reallocatedTo: null };
     }
-    return prisma.candidateAllocation.update({
-      where: { id: allocationId },
-      data: { status: AllocationStatus.CANCELLED },
+
+    return prisma.$transaction(async (tx) => {
+      const existingOccupied = await tx.candidateAllocation.findMany({
+        where: { examId: alloc.examId, status: AllocationStatus.ALLOCATED },
+        select: { shiftId: true, seatId: true },
+      });
+      const occupiedSet = new Set(existingOccupied.map((a) => `${a.shiftId}:${a.seatId}`));
+
+      const shifts = await tx.examShift.findMany({
+        where: { examId: alloc.examId },
+        orderBy: { shiftCode: 'asc' },
+      });
+      const seats = await tx.seat.findMany({
+        where: { room: { centre: { isActive: true, id: { not: alloc.centreId } } } },
+        include: { room: true },
+        orderBy: [{ room: { centreId: 'asc' } }, { seatNumber: 'asc' }],
+      });
+
+      let replacement: { shiftId: string; centreId: string; roomId: string; seatId: string } | null = null;
+      for (const shift of shifts) {
+        for (const seat of seats) {
+          if (occupiedSet.has(`${shift.id}:${seat.id}`)) continue;
+          if (alloc.candidate.isPwD && !seat.isAccessible && !seat.room.isAccessible) continue;
+          replacement = {
+            shiftId: shift.id,
+            centreId: seat.room.centreId,
+            roomId: seat.roomId,
+            seatId: seat.id,
+          };
+          break;
+        }
+        if (replacement) break;
+      }
+
+      if (!replacement) {
+        throw new BusinessRuleError(
+          'Cannot cancel allocation: no spare compatible seat capacity available for reallocation',
+        );
+      }
+
+      const updated = await tx.candidateAllocation.update({
+        where: { id: allocationId },
+        data: {
+          status: AllocationStatus.REALLOCATED,
+          shiftId: replacement.shiftId,
+          centreId: replacement.centreId,
+          roomId: replacement.roomId,
+          seatId: replacement.seatId,
+        },
+      });
+
+      return { idempotent: false, allocation: updated, reallocatedTo: replacement };
     });
   },
 };

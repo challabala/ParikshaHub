@@ -1,3 +1,55 @@
-# API Documentation (OpenAPI)
-
-(Template: This file will be populated with API definitions)
+openapi: 3.0.3
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: Government recruitment examination management platform API.
+servers:
+  - url: http://localhost:4000/api/v1
+paths:
+  /auth/register:
+    post:
+      summary: Register a new candidate (always assigns CANDIDATE role)
+      responses:
+        '201': { description: Candidate registered }
+        '409': { description: Duplicate email or phone }
+  /auth/login:
+    post:
+      summary: Authenticate user and issue JWT + HttpOnly refresh cookie
+      responses:
+        '200': { description: Authenticated }
+        '401': { description: Invalid credentials }
+  /recruitments:
+    get:
+      summary: List recruitments (paginated)
+      responses:
+        '200': { description: Paginated recruitments }
+  /applications:
+    post:
+      summary: Create draft application (CANDIDATE)
+      responses:
+        '201': { description: Application created }
+  /payments/initiate:
+    post:
+      summary: Initiate idempotent payment (CANDIDATE)
+      responses:
+        '201': { description: Payment initiated }
+  /payments/webhooks/simulator:
+    post:
+      summary: Process simulated payment gateway webhook (idempotent)
+      responses:
+        '200': { description: Webhook processed }
+  /admin/exams/{examId}/allocate:
+    post:
+      summary: Run deterministic centre & seat allocation (ADMIN)
+      responses:
+        '200': { description: Allocation summary }
+  /exam-verification/verify:
+    post:
+      summary: Verify admit card QR credential (ADMIN/EVALUATOR/DEPARTMENT)
+      responses:
+        '200': { description: Verification outcome }
+  /admin/exams/{examId}/results/publish:
+    post:
+      summary: Publish results after readiness barrier checks (ADMIN)
+      responses:
+        '201': { description: Results published }

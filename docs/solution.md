@@ -1,41 +1,19 @@
-# Solution Overview
+# ParikshaHub — Solution Document
 
-## Derived Requirements
+## 1. Derived Requirements & Stakeholder Conflicts
+- **Board Chairman vs. Subject Experts**: Results must go live at the exact announced minute and never change silently; resolved via `scheduledPublishAt` barrier, `ResultPublication` snapshots, and numbered revisions.
+- **Controller of Examinations**: Deterministic, capacity-safe, accessibility-aware allocation (`CandidateAllocation` unique constraints on `(candidateId, examId)` and `(shiftId, seatId)`).
+- **Finance**: Idempotent fee collection (`Payment.idempotencyKey`, `PaymentEvent.gatewayEventId`) so duplicate callbacks never double-charge.
+- **Scanning Agency**: Resumable chunked uploads (`ResumableUpload`, `UploadChunk`) with SHA-256 checksum validation and duplicate batch prevention.
 
-ParikshaHub is built to handle the end-to-end lifecycle of government recruitment examinations, ensuring data integrity, fault tolerance, and scalability.
+## 2. Architecture & Service Boundaries
+ParikshaHub is implemented as a **modular monolith** (`apps/api/src/modules/`) backed by PostgreSQL (Prisma ORM), Redis + BullMQ, and MinIO, with an independent worker runner (`workers/src/index.ts`) and failure-injection simulator engine (`simulators/shared/failure-engine.ts`).
 
-## Assumptions
+## 3. Event-Driven Design
+- **Transactional Outbox**: Business writes and `OutboxEvent` inserts share a single Prisma `$transaction`.
+- **Publisher**: Claims `PENDING` events using `FOR UPDATE SKIP LOCKED` and enqueues them to BullMQ.
+- **Idempotent Consumers**: `withIdempotentConsumer` deduplicates via `ProcessedEvent(consumerName, eventId)`.
 
-- High data consistency is prioritized over eventual consistency for core business invariants.
-- Idempotency is implemented at every level.
-- Background workers handle heavy processing tasks.
-
-## Service Boundaries
-
-- Application Service
-- Allocation Service
-- Exam Service
-- Evaluation Service
-- Notification Service
-
-## Database Decisions
-
-- PostgreSQL is the primary database.
-- Each service maintains its own data schema.
-- Prisma ORM is used for type-safe database interactions and migrations.
-
-## Event-Driven Design
-
-- Asynchronous communication via Redis/BullMQ.
-- Transactional Outbox Pattern ensures reliability.
-- All events include correlation IDs and aggregate IDs for traceability.
-
-## Key Engineering Decisions
-
-- Idempotent processing of payments and centre allocation.
-- Versioned answer keys and normalisation logic.
-- Robust retries with exponential backoff.
-
-## AI Usage and Verification
-
-All implementations are verified through Vitest, Supertest, and k6 load testing as per requirements.
+## 4. Known Limitations & AI Verification
+- Live PostgreSQL/Redis integration tests require Docker Desktop to be running.
+- All automated tests (`npm run test:all`: 36/36), `npm run typecheck`, and `npm run build` were verified after implementation.

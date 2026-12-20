@@ -21,6 +21,26 @@ export const evaluationService = {
     const exam = await prisma.exam.findUnique({ where: { id: examId } });
     if (!exam) throw new NotFoundError('Examination not found');
 
+    const finalKey = await prisma.answerKey.findFirst({
+      where: { examId, isFinal: true },
+      orderBy: { version: 'desc' },
+    });
+    if (!finalKey) {
+      throw new BusinessRuleError('Cannot publish results: no final published answer key exists');
+    }
+
+    const pendingSheets = await prisma.answerSheet.count({
+      where: {
+        attendance: { allocation: { examId } },
+        status: { in: ['PENDING', 'PROCESSING'] },
+      },
+    });
+    if (pendingSheets > 0) {
+      throw new BusinessRuleError(
+        `Cannot publish results: ${pendingSheets} answer sheet(s) are still pending evaluation`,
+      );
+    }
+
     const existing = await prisma.answerKey.findUnique({
       where: { examId_version: { examId, version: input.version } },
     });
@@ -255,6 +275,26 @@ export const evaluationService = {
 
     const exam = await prisma.exam.findUnique({ where: { id: examId } });
     if (!exam) throw new NotFoundError('Examination not found');
+
+    const finalKey = await prisma.answerKey.findFirst({
+      where: { examId, isFinal: true },
+      orderBy: { version: 'desc' },
+    });
+    if (!finalKey) {
+      throw new BusinessRuleError('Cannot publish results: no final published answer key exists');
+    }
+
+    const pendingSheets = await prisma.answerSheet.count({
+      where: {
+        attendance: { allocation: { examId } },
+        status: { in: ['PENDING', 'PROCESSING'] },
+      },
+    });
+    if (pendingSheets > 0) {
+      throw new BusinessRuleError(
+        `Cannot publish results: ${pendingSheets} answer sheet(s) are still pending evaluation`,
+      );
+    }
 
     const existingPub = await prisma.resultPublication.findUnique({
       where: { examId_revisionNumber: { examId, revisionNumber: input.revisionNumber } },
